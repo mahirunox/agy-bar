@@ -1,0 +1,14 @@
+{
+  "name": "agy-bar",
+  "displayName": "AGY Bar",
+  "version": "1.0.0",
+  "description": "Zero-invasive macOS telemetry dashboard for Antigravity: live context window gauge, 5h/7d burn monitor, token statistics, estimated speed, and Developer API equivalent cost.",
+  "homepage": "https://github.com/mahirunox/agy-bar",
+  "repository": "https://github.com/mahirunox/agy-bar",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open the AGY Bar panel to inspect current context usage and cost",
+    "Summarize my today and 7-day Antigravity token usage and API equivalent cost",
+    "Check how much prompt caching saved me this month"
+  ]
+}

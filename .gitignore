@@ -1,0 +1,14 @@
+# macOS
+.DS_Store
+
+# Build & Runtime artifacts
+*.app/
+*.log
+*.tmp
+cache.json
+titles-cache.json
+sidecar-bridge.json
+config.json
+node-path.txt
+.tmp/
+dist/

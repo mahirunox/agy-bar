@@ -1,0 +1,28 @@
+{
+  "command": "__NODE_BIN__",
+  "args": [
+    "__AGY_BAR_HOME__/sidecar/server.mjs"
+  ],
+  "restart_policy": "always",
+  "display_name": "AGY Bar",
+  "description": "零侵入本地上下文水位、Token 统计、有效速率与等效 API 费用看板。",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": false
+  },
+  "ui_config": {
+    "display_name": "AGY Bar",
+    "views": [
+      {
+        "path": "/?view=aux",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "AGY Bar"
+      },
+      {
+        "path": "/?view=full",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_SIDEBAR",
+        "title": "AGY Bar"
+      }
+    ]
+  }
+}

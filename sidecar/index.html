@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AGY Bar — 上下文与等效费用看板</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <div id="app" class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">AGY Bar</span>
+        <span id="live-pill" class="status-tag">本地只读</span>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-currency" class="btn-ghost mono" type="button" title="切换显示币种">USD</button>
+        <button id="btn-refresh" class="btn-ghost" type="button" title="立即刷新">刷新</button>
+        <button id="btn-settings" class="btn-ghost" type="button" title="预算与单价设置">设置</button>
+      </div>
+    </header>
+
+    <div id="settings-drawer" class="settings-panel hidden" aria-label="偏好与预算设置">
+      <div class="settings-head">
+        <h2>预算、订阅与菜单栏设置</h2>
+        <button id="btn-close-settings" class="btn-ghost" type="button">关闭</button>
+      </div>
+      <div class="settings-grid">
+        <label class="field">
+          <span>月订阅费用 (USD)</span>
+          <div class="preset-row">
+            <input id="cfg-sub" type="number" min="0" step="1" class="mono" />
+            <button type="button" class="chip" data-sub="0">免费</button>
+            <button type="button" class="chip" data-sub="20">Pro $20</button>
+            <button type="button" class="chip" data-sub="250">Ultra $250</button>
+          </div>
+        </label>
+        <label class="field">
+          <span>显示币种与汇率</span>
+          <div class="preset-row">
+            <select id="cfg-currency">
+              <option value="USD">美元 (USD $)</option>
+              <option value="CNY">人民币 (CNY ¥)</option>
+            </select>
+            <input id="cfg-cny-rate" type="number" min="1" step="0.05" class="mono" title="USD 兑 CNY 汇率" />
+          </div>
+        </label>
+        <label class="field">
+          <span>5 小时参考预算 (USD)</span>
+          <input id="cfg-budget5h" type="number" min="1" step="1" class="mono" />
+        </label>
+        <label class="field">
+          <span>7 天参考预算 (USD)</span>
+          <input id="cfg-budget7d" type="number" min="1" step="5" class="mono" />
+        </label>
+        <label class="field">
+          <span>上下文预警 / 临界 (%)</span>
+          <div class="preset-row">
+            <input id="cfg-warn" type="number" min="10" max="90" step="5" class="mono" />
+            <input id="cfg-crit" type="number" min="20" max="99" step="5" class="mono" />
+          </div>
+        </label>
+        <label class="field">
+          <span>macOS 菜单栏显示</span>
+          <select id="cfg-menubar-mode">
+            <option value="ctx_and_today">上下文 % + 今日费用</option>
+            <option value="ctx_and_5h">上下文 % + 5h 费用</option>
+            <option value="today_cost">仅今日费用</option>
+            <option value="ctx_only">仅上下文 %</option>
+          </select>
+        </label>
+      </div>
+      <div class="settings-foot">
+        <a id="btn-export-csv" class="btn-ghost" href="/api/export-csv" download="agy-bar-daily-28d.csv">导出 28 天 CSV</a>
+        <div class="settings-foot-right">
+          <button id="btn-save-settings" class="btn-primary" type="button">保存设置</button>
+        </div>
+      </div>
+    </div>
+
+    <main id="content" class="layout">
+      <!-- Top Cost Summary Rail (Full view highlights across top; Aux stays compact) -->
+      <section class="summary-rail" aria-label="等效 API 费用总览">
+        <div class="metric-cell">
+          <span class="metric-label">今日等效 API 费用</span>
+          <strong id="m-today-cost" class="metric-value mono">--</strong>
+          <span id="m-today-sub" class="metric-sub mono">--</span>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">近 7 天费用</span>
+          <strong id="m-7d-cost" class="metric-value mono">--</strong>
+          <span id="m-7d-sub" class="metric-sub mono">--</span>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">本月价值与回本</span>
+          <strong id="m-month-cost" class="metric-value mono">--</strong>
+          <span id="m-month-sub" class="metric-sub mono">--</span>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">缓存累计节省</span>
+          <strong id="m-saved-cost" class="metric-value mono accent-emerald">--</strong>
+          <span id="m-saved-sub" class="metric-sub mono">--</span>
+        </div>
+      </section>
+
+      <div class="columns">
+        <div class="col-primary">
+          <!-- Active Session Context Horizon -->
+          <section class="panel" aria-label="当前会话上下文水位">
+            <div class="panel-head">
+              <div class="session-picker-wrap">
+                <label class="sr-only" for="session-select">选择会话</label>
+                <select id="session-select" class="session-select"></select>
+              </div>
+              <span id="ctx-health-badge" class="health-badge">--</span>
+            </div>
+
+            <div class="horizon-meta">
+              <div class="horizon-main-readout">
+                <span id="ctx-used" class="big-num mono">--</span>
+                <span class="big-sep">/</span>
+                <span id="ctx-limit" class="big-denom mono">--</span>
+                <span id="ctx-pct" class="big-pct mono">--%</span>
+              </div>
+              <div class="horizon-model-row">
+                <span id="ctx-model" class="model-tag">--</span>
+                <span id="ctx-delta" class="delta-tag mono">--</span>
+              </div>
+            </div>
+
+            <!-- Signature Element: Segmented Context Horizon Bar -->
+            <div class="horizon-bar-wrap">
+              <div class="horizon-bar" role="img" aria-label="上下文构成条">
+                <div id="seg-cache" class="seg seg-cache" style="width:0%"></div>
+                <div id="seg-fresh" class="seg seg-fresh" style="width:0%"></div>
+                <div id="seg-output" class="seg seg-output" style="width:0%"></div>
+                <div id="tick-sweet" class="tick" title="150k 缓存与延迟甜点线"></div>
+                <div id="tick-compact" class="tick tick-warn" title="常见自动压缩区间"></div>
+              </div>
+              <div class="horizon-legend">
+                <span><i class="dot dot-cache"></i>缓存命中 <b id="leg-cache" class="mono">--</b></span>
+                <span><i class="dot dot-fresh"></i>新增输入 <b id="leg-fresh" class="mono">--</b></span>
+                <span><i class="dot dot-output"></i>最近输出 <b id="leg-output" class="mono">--</b></span>
+                <span>会话费用 <b id="leg-cost" class="mono">--</b></span>
+                <span>有效速率 <b id="leg-speed" class="mono">--</b></span>
+              </div>
+            </div>
+
+            <!-- Inline SVG Turn-by-Turn Context Timeline -->
+            <div class="timeline-block">
+              <div class="subhead">
+                <span>轮次上下文曲线</span>
+                <span id="timeline-note" class="muted mono">--</span>
+              </div>
+              <div id="timeline-chart" class="timeline-chart"></div>
+              <div id="timeline-hover" class="timeline-hover mono">悬停曲线节点查看单轮 Token、缓存占比与费用</div>
+            </div>
+          </section>
+
+          <!-- 28-Day Heatmap -->
+          <section class="panel" aria-label="近 28 天活跃与费用热力图">
+            <div class="panel-head">
+              <h2>近 28 天日消耗热力图</h2>
+              <span id="heatmap-summary" class="muted mono">--</span>
+            </div>
+            <div id="heatmap-grid" class="heatmap-grid"></div>
+            <div id="heatmap-detail" class="heatmap-detail mono">点击任意日期格子查看当日 Token 与等效 API 费用</div>
+          </section>
+        </div>
+
+        <div class="col-secondary">
+          <!-- Rolling 5h & 7d Burn Windows -->
+          <section class="panel" aria-label="本机滚动消耗监测">
+            <div class="panel-head">
+              <h2>滚动窗口消耗</h2>
+              <span class="muted">本机日志统计</span>
+            </div>
+
+            <div class="burn-row">
+              <div class="burn-top">
+                <span>近 5 小时窗口</span>
+                <span id="burn-5h-val" class="mono">--</span>
+              </div>
+              <div class="progress-track">
+                <div id="burn-5h-fill" class="progress-fill" style="width:0%"></div>
+              </div>
+              <div class="burn-foot">
+                <span id="burn-5h-tok" class="mono">--</span>
+                <span id="burn-5h-ageout" class="mono">--</span>
+              </div>
+            </div>
+
+            <div class="burn-row">
+              <div class="burn-top">
+                <span>近 7 天窗口</span>
+                <span id="burn-7d-val" class="mono">--</span>
+              </div>
+              <div class="progress-track">
+                <div id="burn-7d-fill" class="progress-fill" style="width:0%"></div>
+              </div>
+              <div class="burn-foot">
+                <span id="burn-7d-tok" class="mono">--</span>
+                <span id="burn-7d-cache" class="mono">--</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Model Breakdown & Speed -->
+          <section class="panel" aria-label="模型用量与速率对比">
+            <div class="panel-head">
+              <h2>模型拆解与速率</h2>
+              <div class="seg-tabs" role="tablist">
+                <button class="seg-tab active" data-range="allTime" type="button">累计</button>
+                <button class="seg-tab" data-range="rolling7d" type="button">7天</button>
+                <button class="seg-tab" data-range="today" type="button">今日</button>
+              </div>
+            </div>
+            <div id="model-list" class="model-list"></div>
+          </section>
+
+          <!-- Recent Sessions (Full view prominent, compact in Aux) -->
+          <section class="panel sessions-panel" aria-label="近期会话列表">
+            <div class="panel-head">
+              <h2>近期会话</h2>
+              <span id="sessions-count" class="muted mono">--</span>
+            </div>
+            <div id="sessions-list" class="sessions-list"></div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span id="footer-meta" class="mono">--</span>
+      <span>仅读本地 transcript.jsonl 与官方 ConversationService · 零侵入客户端</span>
+    </footer>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>
